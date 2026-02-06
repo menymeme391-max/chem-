@@ -1,0 +1,437 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>لعبة مملكة الذرّات</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            font-family: 'Cairo', sans-serif;
+            background: #0f172a;
+            color: white;
+            overflow-x: hidden;
+            touch-action: manipulation;
+        }
+        .glass {
+            background: rgba(255, 255, 255, 0.1);
+            backdrop-filter: blur(10px);
+            border: 1px solid rgba(255, 255, 255, 0.2);
+            border-radius: 20px;
+        }
+        .btn-glow {
+            transition: all 0.3s ease;
+            box-shadow: 0 0 15px rgba(59, 130, 246, 0.5);
+        }
+        .btn-glow:hover {
+            transform: scale(1.05);
+            box-shadow: 0 0 25px rgba(59, 130, 246, 0.8);
+        }
+        .card-enter {
+            animation: slideIn 0.5s ease-out forwards;
+        }
+        @keyframes slideIn {
+            from { transform: translateY(50px); opacity: 0; }
+            to { transform: translateY(0); opacity: 1; }
+        }
+        .shake {
+            animation: shake 0.5s cubic-bezier(.36,.07,.19,.97) both;
+        }
+        @keyframes shake {
+            10%, 90% { transform: translate3d(-1px, 0, 0); }
+            20%, 80% { transform: translate3d(2px, 0, 0); }
+            30%, 50%, 70% { transform: translate3d(-4px, 0, 0); }
+            40%, 60% { transform: translate3d(4px, 0, 0); }
+        }
+    </style>
+</head>
+<body>
+
+<div id="app" class="max-w-md mx-auto min-h-screen flex flex-col p-4 relative">
+    
+    <!-- Header -->
+    <header class="flex justify-between items-center mb-6">
+        <div id="game-stats" class="hidden">
+            <span class="text-yellow-400 font-bold">⭐ <span id="score-val">0</span></span>
+        </div>
+        <h1 class="text-xl font-black text-blue-400">مملكة الذرّات 🧪</h1>
+        <button onclick="showScreen('main-menu')" class="text-xs bg-gray-700 px-2 py-1 rounded">الرئيسية</button>
+    </header>
+
+    <!-- Main Menu Screen -->
+    <div id="screen-main-menu" class="screen flex flex-col gap-4 items-center justify-center flex-grow">
+        <div class="text-center mb-8 card-enter">
+            <div class="text-6xl mb-4">👑</div>
+            <h2 class="text-3xl font-black mb-2">أنقذ المملكة!</h2>
+            <p class="text-gray-400">فيروس الفوضى لخبط التكافؤات، استعد لإعادة النظام.</p>
+        </div>
+        <button onclick="showScreen('reference')" class="w-full py-4 glass text-xl font-bold hover:bg-white/20 transition">📖 جزء المراجعة</button>
+        <button onclick="startTutorial()" class="w-full py-4 glass text-xl font-bold hover:bg-white/20 transition">🟦 جزء الشرح</button>
+        <button onclick="checkReady()" class="w-full py-6 bg-blue-600 rounded-2xl text-2xl font-black btn-glow mt-4">🎮 ابدأ اللعبة</button>
+    </div>
+
+    <!-- Reference Screen -->
+    <div id="screen-reference" class="screen hidden card-enter flex-grow">
+        <h2 class="text-2xl font-bold mb-4 text-blue-400">دليل العناصر والتكافؤات</h2>
+        <div class="glass p-4 overflow-y-auto max-h-[70vh] text-sm">
+            <h3 class="font-bold border-b border-white/20 pb-2 mb-2 text-yellow-500">فلزات (تكافؤ موجب)</h3>
+            <ul id="ref-metals" class="grid grid-cols-2 gap-2 mb-4"></ul>
+            <h3 class="font-bold border-b border-white/20 pb-2 mb-2 text-green-500">لافلزات (تكافؤ سالب)</h3>
+            <ul id="ref-nonmetals" class="grid grid-cols-2 gap-2 mb-4"></ul>
+            <h3 class="font-bold border-b border-white/20 pb-2 mb-2 text-purple-500">مجموعات ذرية</h3>
+            <ul id="ref-groups" class="grid grid-cols-1 gap-2"></ul>
+        </div>
+        <button onclick="showScreen('main-menu')" class="w-full mt-4 py-3 bg-gray-700 rounded-xl">عودة</button>
+    </div>
+
+    <!-- Tutorial Screen -->
+    <div id="screen-tutorial" class="screen hidden card-enter flex-grow flex flex-col">
+        <div id="tutorial-content" class="glass p-6 flex-grow flex flex-col items-center justify-center text-center"></div>
+        <div class="flex gap-2 mt-4">
+            <button id="tut-next-btn" class="flex-grow py-4 bg-blue-600 rounded-xl font-bold">التالي ⏭</button>
+        </div>
+    </div>
+
+    <!-- Interactive Quiz -->
+    <div id="screen-quick-quiz" class="screen hidden card-enter flex-grow flex flex-col items-center justify-center">
+        <div class="glass p-8 w-full text-center">
+            <h3 id="quick-quiz-q" class="text-2xl font-bold mb-6"></h3>
+            <div id="quick-quiz-options" class="grid grid-cols-1 gap-4"></div>
+        </div>
+        <div id="quick-quiz-hint" class="mt-4 text-yellow-400 hidden"></div>
+    </div>
+
+    <!-- Game Stage Screen -->
+    <div id="screen-game" class="screen hidden card-enter flex-grow flex flex-col">
+        <div class="flex justify-between items-center mb-4">
+            <span id="stage-title" class="text-sm font-bold text-blue-300"></span>
+            <span id="timer" class="text-red-400 font-mono font-bold">00:20</span>
+        </div>
+        <div id="game-content" class="glass p-6 flex-grow flex flex-col items-center justify-center relative text-center"></div>
+    </div>
+
+    <!-- Result / Feedback Overlay -->
+    <div id="feedback-overlay" class="fixed inset-0 bg-black/80 hidden z-50 flex items-center justify-center p-6 text-center">
+        <div id="feedback-box" class="glass p-8 w-full max-w-xs transform scale-0 transition-transform duration-300">
+            <div id="feedback-icon" class="text-6xl mb-4"></div>
+            <h2 id="feedback-title" class="text-2xl font-black mb-2"></h2>
+            <p id="feedback-msg" class="text-gray-300 mb-6"></p>
+            <button id="feedback-btn" class="w-full py-3 bg-blue-600 rounded-xl font-bold"></button>
+        </div>
+    </div>
+
+</div>
+
+<script>
+    // --- Data Management ---
+    const elements = [
+        { id: 'Na', name: 'صوديوم', type: 'metal', valency: 1, charge: '+1', atomic: 11 },
+        { id: 'K', name: 'بوتاسيوم', type: 'metal', valency: 1, charge: '+1', atomic: 19 },
+        { id: 'Ag', name: 'فضة', type: 'metal', valency: 1, charge: '+1', atomic: 47 },
+        { id: 'Mg', name: 'ماغنسيوم', type: 'metal', valency: 2, charge: '+2', atomic: 12 },
+        { id: 'Ca', name: 'كالسيوم', type: 'metal', valency: 2, charge: '+2', atomic: 20 },
+        { id: 'Zn', name: 'خارصين', type: 'metal', valency: 2, charge: '+2', atomic: 30 },
+        { id: 'Hg', name: 'زئبق', type: 'metal', valency: 2, charge: '+2', atomic: 80 },
+        { id: 'Al', name: 'ألومنيوم', type: 'metal', valency: 3, charge: '+3', atomic: 13 },
+        { id: 'Au', name: 'ذهب', type: 'metal', valency: 3, charge: '+3', atomic: 79 },
+        { id: 'Fe', name: 'حديد', type: 'metal', valency: 3, charge: '+3', atomic: 26 },
+        { id: 'Cu', name: 'نحاس', type: 'metal', valency: 2, charge: '+2', atomic: 29 },
+        { id: 'Cl', name: 'كلور', type: 'nonmetal', valency: 1, charge: '-1', atomic: 17 },
+        { id: 'O', name: 'أكسجين', type: 'nonmetal', valency: 2, charge: '-2', atomic: 8 },
+        { id: 'N', name: 'نيتروجين', type: 'nonmetal', valency: 3, charge: '-3', atomic: 7 },
+        { id: 'H', name: 'هيدروجين', type: 'nonmetal', valency: 1, charge: '+1', atomic: 1 },
+        { id: 'F', name: 'فلور', type: 'nonmetal', valency: 1, charge: '-1', atomic: 9 },
+        { id: 'Br', name: 'بروم', type: 'nonmetal', valency: 1, charge: '-1', atomic: 35 },
+        { id: 'I', name: 'يود', type: 'nonmetal', valency: 1, charge: '-1', atomic: 53 },
+        { id: 'S', name: 'كبريت', type: 'nonmetal', valency: 2, charge: '-2', atomic: 16 },
+        { id: 'P', name: 'فسفور', type: 'nonmetal', valency: 3, charge: '-3', atomic: 15 },
+        { id: 'He', name: 'هيليوم', type: 'noble', valency: 0, charge: '0', atomic: 2 },
+        { id: 'Ar', name: 'أرجون', type: 'noble', valency: 0, charge: '0', atomic: 18 }
+    ];
+
+    const groups = [
+        { id: 'OH', name: 'هيدروكسيد', valency: 1, charge: '-1' },
+        { id: 'NO3', name: 'نترات', valency: 1, charge: '-1' },
+        { id: 'SO4', name: 'كبريتات', valency: 2, charge: '-2' },
+        { id: 'CO3', name: 'كربونات', valency: 2, charge: '-2' },
+        { id: 'NH4', name: 'أمونيوم', valency: 1, charge: '+1' },
+        { id: 'PO4', name: 'فوسفات', valency: 3, charge: '-3' }
+    ];
+
+    const compounds = [
+        { name: 'كلوريد الصوديوم', elements: ['Na', 'Cl'], valencies: [1, 1], result: 'NaCl' },
+        { name: 'كبريتات النحاس', elements: ['Cu', 'SO4'], valencies: [2, 2], result: 'CuSO4' },
+        { name: 'أكسيد المغنسيوم', elements: ['Mg', 'O'], valencies: [2, 2], result: 'MgO' },
+        { name: 'نترات الكالسيوم', elements: ['Ca', 'NO3'], valencies: [2, 1], result: 'Ca(NO3)2' },
+        { name: 'هيدروكسيد الألومنيوم', elements: ['Al', 'OH'], valencies: [3, 1], result: 'Al(OH)3' },
+        { name: 'كربونات الصوديوم', elements: ['Na', 'CO3'], valencies: [1, 2], result: 'Na2CO3' },
+        { name: 'كلوريد المغنسيوم', elements: ['Mg', 'Cl'], valencies: [2, 1], result: 'MgCl2' },
+        { name: 'كبريتات الألومنيوم', elements: ['Al', 'SO4'], valencies: [3, 2], result: 'Al2(SO4)3' }
+    ];
+
+    // --- Game State ---
+    let gameState = {
+        score: 0,
+        currentStage: 1,
+        tutorialStep: 0,
+        timer: null,
+        timeLeft: 0
+    };
+
+    function showScreen(screenId) {
+        document.querySelectorAll('.screen').forEach(s => s.classList.add('hidden'));
+        document.getElementById(`screen-${screenId}`).classList.remove('hidden');
+    }
+
+    function updateScore(points) {
+        gameState.score += points;
+        document.getElementById('game-stats').classList.remove('hidden');
+        document.getElementById('score-val').innerText = gameState.score;
+    }
+
+    function initReference() {
+        const metalList = document.getElementById('ref-metals');
+        const nonmetalList = document.getElementById('ref-nonmetals');
+        const groupList = document.getElementById('ref-groups');
+        metalList.innerHTML = '';
+        nonmetalList.innerHTML = '';
+        groupList.innerHTML = '';
+
+        elements.filter(e => e.type === 'metal').forEach(e => {
+            metalList.innerHTML += `<li class="p-1 border border-white/10 rounded">${e.id} (${e.name}): ${e.valency}</li>`;
+        });
+        elements.filter(e => e.type === 'nonmetal').forEach(e => {
+            nonmetalList.innerHTML += `<li class="p-1 border border-white/10 rounded">${e.id} (${e.name}): ${e.valency}</li>`;
+        });
+        groups.forEach(g => {
+            groupList.innerHTML += `<li class="p-1 border border-white/10 rounded flex justify-between"><span>${g.id} (${g.name})</span> <span>${g.valency}</span></li>`;
+        });
+    }
+
+    // --- Tutorial ---
+    const tutorialData = [
+        { title: 'الفلزات واللافلزات', text: 'الفلزات تفقد وتصبح أيون موجب (+).<br>اللافلزات تكتسب وتصبح أيون سالب (-).', examples: 'صوديوم Na+ ، كلور Cl-', action: 'quiz', q: 'Na (صوديوم) فلز ولا لافلز؟', options: ['فلز', 'لافلز'], correct: 0 },
+        { title: 'التوزيع الإلكتروني', text: 'نوزع الإلكترونات في مستويات الطاقة K, L, M, N.', examples: 'Mg (12) -> 2, 8, 2', action: 'quiz', q: 'O (8 - أكسجين) توزيعه إيه؟', options: ['2, 6', '2, 8'], correct: 0 },
+        { title: 'تكوين الصيغة', text: 'نكتب الرموز، نكتب التكافؤات، نبدّل التكافؤات، ونختصر.', examples: 'Mg2+ + O2- = MgO', action: 'ready' }
+    ];
+
+    function startTutorial() {
+        gameState.tutorialStep = 0;
+        showScreen('tutorial');
+        renderTutorialStep();
+    }
+
+    function renderTutorialStep() {
+        const step = tutorialData[gameState.tutorialStep];
+        const content = document.getElementById('tutorial-content');
+        content.innerHTML = `
+            <h2 class="text-2xl font-black text-yellow-400 mb-4">${step.title}</h2>
+            <p class="mb-4 text-lg">${step.text}</p>
+            <div class="bg-black/30 p-4 rounded-xl w-full text-sm italic">أمثلة: ${step.examples}</div>
+        `;
+        document.getElementById('tut-next-btn').onclick = () => {
+            if (step.action === 'quiz') showQuickQuiz(step);
+            else {
+                gameState.tutorialStep++;
+                if (gameState.tutorialStep < tutorialData.length) renderTutorialStep();
+                else showScreen('main-menu');
+            }
+        };
+    }
+
+    function showQuickQuiz(step) {
+        showScreen('quick-quiz');
+        document.getElementById('quick-quiz-q').innerText = step.q;
+        const optionsDiv = document.getElementById('quick-quiz-options');
+        optionsDiv.innerHTML = '';
+        step.options.forEach((opt, i) => {
+            const btn = document.createElement('button');
+            btn.className = 'w-full py-4 glass text-xl font-bold';
+            btn.innerText = opt;
+            btn.onclick = () => {
+                if (i === step.correct) {
+                    showFeedback('🎉', 'ممتاز!', 'إجابة صحيحة، الأساس عندك ثابت.', 'التالي', () => {
+                        gameState.tutorialStep++;
+                        showScreen('tutorial');
+                        renderTutorialStep();
+                    });
+                } else {
+                    document.getElementById('quick-quiz-hint').innerText = 'تلميح: بص على جدول المراجعة تاني!';
+                    document.getElementById('quick-quiz-hint').classList.remove('hidden');
+                }
+            };
+            optionsDiv.appendChild(btn);
+        });
+    }
+
+    // --- Game Logic ---
+    function checkReady() {
+        showFeedback('🔥', 'هل أنت جاهز؟', 'تحدي المملكة يبدأ الآن.. ركز جيداً!', 'يلا بينا!', () => startStage(1));
+    }
+
+    function startStage(stageNum) {
+        gameState.currentStage = stageNum;
+        showScreen('game');
+        clearInterval(gameState.timer);
+        const titles = ['', 'المرحلة 1: فلز ولا لافلز؟', 'المرحلة 2: معركة الأيونات', 'المرحلة 3: التكافؤ السري', 'المرحلة 4: صانع المركبات', 'المرحلة 5: تحدي التصنيف'];
+        document.getElementById('stage-title').innerText = titles[stageNum];
+        renderStageContent();
+    }
+
+    function renderStageContent() {
+        const container = document.getElementById('game-content');
+        container.innerHTML = '';
+        
+        if (gameState.currentStage === 1) {
+            const el = elements.filter(e => e.type !== 'noble')[Math.floor(Math.random() * (elements.length - 2))];
+            container.innerHTML = `
+                <div class="text-6xl font-black text-blue-400 mb-2">${el.id}</div>
+                <div class="text-xl mb-8">(${el.name})</div>
+                <div class="grid grid-cols-2 gap-4 w-full">
+                    <button onclick="checkStage1('${el.type}', 'metal')" class="py-6 bg-yellow-600 rounded-xl font-bold">⚡ فلز</button>
+                    <button onclick="checkStage1('${el.type}', 'nonmetal')" class="py-6 bg-green-600 rounded-xl font-bold">🌿 لافلز</button>
+                </div>
+            `;
+            startTimer(10, () => failStage('خلص الوقت!'));
+        } 
+        else if (gameState.currentStage === 2) {
+            const el = elements.filter(e => e.type !== 'noble')[Math.floor(Math.random() * (elements.length - 2))];
+            const isPositive = el.charge.includes('+');
+            container.innerHTML = `
+                <div class="text-4xl font-bold mb-2">${el.id}</div>
+                <div class="text-lg mb-4">(${el.name})</div>
+                <p class="mb-6">حدد نوع الأيون لهذا العنصر:</p>
+                <div class="grid grid-cols-2 gap-4 w-full">
+                    <button onclick="checkStage2(${isPositive}, true)" class="py-4 glass border-blue-500">أيون موجب ➕</button>
+                    <button onclick="checkStage2(${isPositive}, false)" class="py-4 glass border-red-500">أيون سالب ➖</button>
+                </div>
+            `;
+            startTimer(10, () => failStage('فيروس الفوضى أسرع منك!'));
+        }
+        else if (gameState.currentStage === 3) {
+            const pool = [...elements, ...groups];
+            const target = pool[Math.floor(Math.random() * pool.length)];
+            const options = Array.from(new Set([target.valency, 1, 2, 3, 0])).sort(() => Math.random() - 0.5);
+            container.innerHTML = `
+                <div class="text-5xl font-black mb-2">${target.id}</div>
+                <div class="text-xl mb-6">(${target.name})</div>
+                <p class="mb-4">ما هو التكافؤ الصحيح؟</p>
+                <div class="grid grid-cols-3 gap-2 w-full">
+                    ${options.map(o => `<button onclick="checkStage3(${target.valency}, ${o})" class="py-4 glass text-2xl font-bold">${o}</button>`).join('')}
+                </div>
+            `;
+            startTimer(10, () => failStage());
+        }
+        else if (gameState.currentStage === 4) {
+            const comp = compounds[Math.floor(Math.random() * compounds.length)];
+            const options = [comp.result, 'NaSO4', 'MgOH', 'AlCl3', 'CaCO3'].filter(v => v !== comp.result).slice(0, 1);
+            options.push(comp.result);
+            options.sort(() => Math.random() - 0.5);
+            container.innerHTML = `
+                <h3 class="text-xl font-bold mb-4 text-yellow-400">اسم المركب: ${comp.name}</h3>
+                <div class="flex justify-center gap-4 mb-6 bg-white/5 p-4 rounded-xl">
+                    <div class="text-center"><div class="text-2xl">${comp.elements[0]}</div><div class="text-xs">(${comp.valencies[0]})</div></div>
+                    <div class="text-3xl">+</div>
+                    <div class="text-center"><div class="text-2xl">${comp.elements[1]}</div><div class="text-xs">(${comp.valencies[1]})</div></div>
+                </div>
+                <div class="grid grid-cols-1 gap-3 w-full">
+                    ${options.map(o => `<button onclick="checkStage4('${comp.result}', '${o}')" class="py-4 glass text-xl font-mono">${o}</button>`).join('')}
+                </div>
+            `;
+            startTimer(20, () => failStage());
+        }
+        else if (gameState.currentStage === 5) {
+            const pool = [
+                { n: 'HCl (حمض الهيدروكلوريك)', t: 'حمض' }, { n: 'NaOH (هيدروكسيد الصوديوم)', t: 'قاعدة' }, 
+                { n: 'MgO (أكسيد المغنسيوم)', t: 'أكسيد' }, { n: 'NaCl (ملح الطعام)', t: 'ملح' },
+                { n: 'H2SO4 (حمض الكبريتيك)', t: 'حمض' }, { n: 'Al2O3 (أكسيد الألومنيوم)', t: 'أكسيد' }
+            ].sort(() => Math.random() - 0.5);
+            const currentItem = pool[0];
+            container.innerHTML = `
+                <p class="mb-2">صنف هذا المركب:</p>
+                <div class="text-3xl font-black mb-8 p-6 bg-blue-500/20 rounded-2xl border border-blue-500/50">${currentItem.n}</div>
+                <div class="grid grid-cols-2 gap-4 w-full">
+                    <button onclick="checkStage5('${currentItem.t}', 'حمض')" class="py-4 glass">🧪 حمض</button>
+                    <button onclick="checkStage5('${currentItem.t}', 'قاعدة')" class="py-4 glass">🧼 قاعدة</button>
+                    <button onclick="checkStage5('${currentItem.t}', 'أكسيد')" class="py-4 glass">🔥 أكسيد</button>
+                    <button onclick="checkStage5('${currentItem.t}', 'ملح')" class="py-4 glass">🧂 ملح</button>
+                </div>
+            `;
+            startTimer(12, () => failStage());
+        }
+    }
+
+    // --- Checkers ---
+    function checkStage1(actual, chosen) {
+        if (actual === chosen) {
+            updateScore(10);
+            showFeedback('⚡', 'صح 👌', 'اختياراتك مظبوطة زي العالم الشاطر!', 'المرحلة التالية', () => startStage(2));
+        } else failStage('خطأ! الفلزات تفقد واللافلزات تكتسب.');
+    }
+
+    function checkStage2(isPositive, userClickedPositive) {
+        if (isPositive === userClickedPositive) {
+            updateScore(15);
+            showFeedback('🔋', 'ضربة ناجحة!', 'تحكم ممتاز في الإلكترونات!', 'استمر', () => startStage(3));
+        } else failStage('الأيون شحنته غلط! الفلز موجب واللافلز سالب.');
+    }
+
+    function checkStage3(actual, chosen) {
+        if (parseInt(actual) === parseInt(chosen)) {
+            updateScore(20);
+            showFeedback('🔢', 'عقل خطير!', 'أرقامك مظبوطة 100%!', 'تحدي الصانع', () => startStage(4));
+        } else failStage('التكافؤ غلط! راجع الأرقام في الجدول.');
+    }
+
+    function checkStage4(actual, chosen) {
+        if (actual === chosen) {
+            updateScore(30);
+            showFeedback('🧪', 'كيميائي محترف!', 'كوّنت الصيغة باحتراف.', 'التحدي الأخير', () => startStage(5));
+        } else failStage('الصيغة غلط! تذكر تبديل التكافؤات والاختصار.');
+    }
+
+    function checkStage5(actual, chosen) {
+        if (actual === chosen) {
+            updateScore(50);
+            showFeedback('👑', 'مبروك!', 'أنقذت مملكة الذرّات وأصبحت بطل الكيمياء!', 'العب تاني', () => location.reload());
+        } else failStage('تصنيف خاطئ.. الحمض يبدأ بـ H والقاعدة تنتهي بـ OH.');
+    }
+
+    function failStage(msg = 'فيروس الفوضى انتصر عليك هذه المرة!') {
+        clearInterval(gameState.timer);
+        document.getElementById('app').classList.add('shake');
+        setTimeout(() => document.getElementById('app').classList.remove('shake'), 500);
+        showFeedback('❌', 'خطأ!', msg, 'إعادة المرحلة', () => startStage(gameState.currentStage));
+    }
+
+    function showFeedback(icon, title, msg, btnText, callback) {
+        const overlay = document.getElementById('feedback-overlay');
+        const box = document.getElementById('feedback-box');
+        document.getElementById('feedback-icon').innerText = icon;
+        document.getElementById('feedback-title').innerText = title;
+        document.getElementById('feedback-msg').innerText = msg;
+        document.getElementById('feedback-btn').innerText = btnText;
+        overlay.classList.remove('hidden');
+        setTimeout(() => box.classList.add('scale-100'), 10);
+        document.getElementById('feedback-btn').onclick = () => {
+            box.classList.remove('scale-100');
+            setTimeout(() => { overlay.classList.add('hidden'); if (callback) callback(); }, 300);
+        };
+    }
+
+    function startTimer(seconds, onEnd) {
+        gameState.timeLeft = seconds;
+        const timerEl = document.getElementById('timer');
+        timerEl.innerText = `00:${seconds < 10 ? '0' : ''}${seconds}`;
+        gameState.timer = setInterval(() => {
+            gameState.timeLeft--;
+            timerEl.innerText = `00:${gameState.timeLeft < 10 ? '0' : ''}${gameState.timeLeft}`;
+            if (gameState.timeLeft <= 0) { clearInterval(gameState.timer); onEnd(); }
+        }, 1000);
+    }
+
+    window.onload = () => { initReference(); };
+</script>
+</body>
+</html>
